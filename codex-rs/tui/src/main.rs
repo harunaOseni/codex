@@ -71,7 +71,7 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("ERROR: {message}");
                 true
             }
-            ExitReason::UserRequested => false,
+            ExitReason::UserRequested | ExitReason::RestartRequested { .. } => false,
         };
 
         let color_enabled = supports_color::on(Stream::Stdout).is_some();

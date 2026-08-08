@@ -6,7 +6,7 @@
 //! `App` internals.
 //!
 //! Exit is modelled explicitly via `AppEvent::Exit(ExitMode)` so callers can request shutdown-first
-//! quits without reaching into the app loop or coupling to shutdown/exit sequencing.
+//! quits or restarts without reaching into the app loop or coupling to shutdown/exit sequencing.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -1192,6 +1192,8 @@ pub(crate) struct PermissionProfileSelection {
 pub(crate) enum ExitMode {
     /// Shutdown core and exit after completion.
     ShutdownFirst,
+    /// Shutdown core, then restart Codex and resume the current thread.
+    Restart,
     /// Exit the UI loop immediately without waiting for shutdown.
     ///
     /// This skips `Op::Shutdown`, so any in-flight work may be dropped and

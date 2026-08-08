@@ -762,7 +762,7 @@ fn handle_app_exit(exit_info: AppExitInfo) -> anyhow::Result<()> {
             eprintln!("ERROR: {message}");
             true
         }
-        ExitReason::UserRequested => false,
+        ExitReason::UserRequested | ExitReason::RestartRequested { .. } => false,
     };
 
     let update_action = exit_info.update_action;

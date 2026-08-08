@@ -9125,12 +9125,12 @@ mod tests {
         // Type "/res" humanlike so paste-burst doesn’t interfere.
         type_chars_humanlike(&mut composer, &['/', 'r', 'e', 's']);
 
-        let mut terminal = Terminal::new(TestBackend::new(60, 6)).expect("terminal");
+        let mut terminal = Terminal::new(TestBackend::new(60, 7)).expect("terminal");
         terminal
             .draw(|f| composer.render(f.area(), f.buffer_mut()))
             .expect("draw composer");
 
-        // Snapshot should show /resume as the first entry for /res.
+        // Snapshot should show both /resume and /restart for /res.
         insta::assert_snapshot!("slash_popup_res", terminal.backend());
     }
 

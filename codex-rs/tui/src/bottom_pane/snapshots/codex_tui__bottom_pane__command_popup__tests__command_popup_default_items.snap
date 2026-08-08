@@ -19,6 +19,7 @@ expression: commands
 /archive - archive this session and exit
 /delete - permanently delete this session and exit
 /resume - resume a saved chat
+/restart - restart Codex and resume this chat
 /fork - fork the current chat
 /app - continue this session in the Desktop app
 /init - create an AGENTS.md file with instructions for Codex

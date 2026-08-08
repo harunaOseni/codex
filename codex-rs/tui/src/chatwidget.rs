@@ -1355,6 +1355,11 @@ impl ChatWidget {
             .send(AppEvent::Exit(ExitMode::ShutdownFirst));
     }
 
+    /// Request a shutdown-first restart of the current session.
+    fn request_restart_without_confirmation(&self) {
+        self.app_event_tx.send(AppEvent::Exit(ExitMode::Restart));
+    }
+
     pub(crate) fn show_shutdown_in_progress(&mut self) {
         self.bottom_pane.show_shutdown_in_progress();
     }

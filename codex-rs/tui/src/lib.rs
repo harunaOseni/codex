@@ -75,6 +75,7 @@ use std::fs::OpenOptions;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Once;
 use std::time::Duration;
 use std::time::Instant;
 pub use token_usage::TokenUsage;
@@ -885,6 +886,47 @@ pub async fn run_main(
     loader_overrides: LoaderOverrides,
     explicit_remote_endpoint: Option<RemoteAppServerEndpoint>,
 ) -> std::io::Result<AppExitInfo> {
+    loop {
+        let exit_info = run_main_once(
+            cli.clone(),
+            arg0_paths.clone(),
+            loader_overrides.clone(),
+            explicit_remote_endpoint.clone(),
+        )
+        .await?;
+        let ExitReason::RestartRequested { cwd } = &exit_info.exit_reason else {
+            return Ok(exit_info);
+        };
+        let Some(thread_id) = exit_info.thread_id else {
+            return Ok(AppExitInfo::fatal(
+                "Cannot restart before the current session has started.",
+            ));
+        };
+        prepare_cli_for_restart(&mut cli, thread_id, cwd.clone());
+    }
+}
+
+fn prepare_cli_for_restart(cli: &mut Cli, thread_id: ThreadId, cwd: PathBuf) {
+    cli.prompt = None;
+    cli.images.clear();
+    cli.cwd = Some(cwd);
+    cli.resume_picker = false;
+    cli.resume_last = false;
+    cli.resume_session_id = Some(thread_id.to_string());
+    cli.resume_show_all = false;
+    cli.resume_include_non_interactive = false;
+    cli.fork_picker = false;
+    cli.fork_last = false;
+    cli.fork_session_id = None;
+    cli.fork_show_all = false;
+}
+
+async fn run_main_once(
+    mut cli: Cli,
+    arg0_paths: Arg0DispatchPaths,
+    loader_overrides: LoaderOverrides,
+    explicit_remote_endpoint: Option<RemoteAppServerEndpoint>,
+) -> std::io::Result<AppExitInfo> {
     let strict_config = cli.strict_config;
     let (sandbox_mode, approval_policy) = if cli.dangerously_bypass_approvals_and_sandbox {
         (
@@ -1290,19 +1332,9 @@ async fn run_ratatui_app(
     environment_manager: Arc<EnvironmentManager>,
 ) -> color_eyre::Result<AppExitInfo> {
     let uses_remote_workspace = app_server_target.uses_remote_workspace();
-    color_eyre::install()?;
+    install_error_and_panic_hooks_once()?;
 
     tooltips::announcement::prewarm(initial_config.http_client_factory());
-
-    // Forward panic reports through tracing so they appear in the UI status
-    // line, but do not swallow the default/color-eyre panic handler.
-    // Chain to the previous hook so users still get a rich panic report
-    // (including backtraces) after we restore the terminal.
-    let prev_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        tracing::error!("panic: {info}");
-        prev_hook(info);
-    }));
     let mut initialized_terminal = tui::init()?;
     initialized_terminal.terminal.clear()?;
 
@@ -1789,6 +1821,28 @@ async fn run_ratatui_app(
     app_result
 }
 
+fn install_error_and_panic_hooks_once() -> color_eyre::Result<()> {
+    static INSTALL_HOOKS: Once = Once::new();
+    let mut install_result = Ok(());
+    INSTALL_HOOKS.call_once(|| {
+        install_result = color_eyre::install();
+        if install_result.is_err() {
+            return;
+        }
+
+        // Forward panic reports through tracing so they appear in the UI status
+        // line, but do not swallow the default/color-eyre panic handler.
+        // Chain to the previous hook so users still get a rich panic report
+        // (including backtraces) after we restore the terminal.
+        let prev_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            tracing::error!("panic: {info}");
+            prev_hook(info);
+        }));
+    });
+    install_result
+}
+
 #[expect(
     clippy::print_stderr,
     reason = "TUI should no longer be displayed, so we can write to stderr."
@@ -2007,6 +2061,45 @@ mod tests {
             .codex_home(temp_dir.path().to_path_buf())
             .build()
             .await
+    }
+
+    #[test]
+    fn restart_cli_resumes_current_thread_in_same_directory_without_replaying_input() {
+        use clap::Parser;
+
+        let mut cli = Cli::parse_from([
+            "codex",
+            "initial prompt",
+            "--image",
+            "prompt.png",
+            "--no-alt-screen",
+        ]);
+        cli.resume_picker = true;
+        cli.resume_last = true;
+        cli.resume_show_all = true;
+        cli.resume_include_non_interactive = true;
+        cli.fork_picker = true;
+        cli.fork_last = true;
+        cli.fork_session_id = Some("old-fork".to_string());
+        cli.fork_show_all = true;
+        let thread_id = ThreadId::new();
+        let cwd = PathBuf::from("/current/project");
+
+        prepare_cli_for_restart(&mut cli, thread_id, cwd.clone());
+
+        assert_eq!(cli.prompt, None);
+        assert!(cli.images.is_empty());
+        assert_eq!(cli.cwd, Some(cwd));
+        assert!(!cli.resume_picker);
+        assert!(!cli.resume_last);
+        assert_eq!(cli.resume_session_id, Some(thread_id.to_string()));
+        assert!(!cli.resume_show_all);
+        assert!(!cli.resume_include_non_interactive);
+        assert!(!cli.fork_picker);
+        assert!(!cli.fork_last);
+        assert_eq!(cli.fork_session_id, None);
+        assert!(!cli.fork_show_all);
+        assert!(cli.no_alt_screen);
     }
 
     fn write_session_rollout(

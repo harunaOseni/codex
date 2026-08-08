@@ -7101,6 +7101,24 @@ async fn shutdown_first_exit_uses_app_server_shutdown_without_submitting_op() {
 }
 
 #[tokio::test]
+async fn restart_exit_preserves_current_working_directory() {
+    let mut app = make_test_app().await;
+    let expected_cwd = app.config.cwd.to_path_buf();
+    let mut app_server = Box::pin(crate::start_embedded_app_server_for_picker(
+        app.chat_widget.config_ref(),
+    ))
+    .await
+    .expect("embedded app server");
+
+    let control = Box::pin(app.handle_exit_mode(&mut app_server, ExitMode::Restart)).await;
+
+    assert!(matches!(
+        control,
+        AppRunControl::Exit(ExitReason::RestartRequested { cwd }) if cwd == expected_cwd
+    ));
+}
+
+#[tokio::test]
 async fn interrupt_without_active_turn_is_treated_as_handled() {
     Box::pin(async {
         let mut app = make_test_app().await;

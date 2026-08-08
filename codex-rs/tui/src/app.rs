@@ -434,6 +434,7 @@ pub(crate) enum AppRunControl {
 #[derive(Debug, Clone)]
 pub enum ExitReason {
     UserRequested,
+    RestartRequested { cwd: PathBuf },
     Fatal(String),
 }
 

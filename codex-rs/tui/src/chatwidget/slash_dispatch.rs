@@ -391,6 +391,9 @@ impl ChatWidget {
             SlashCommand::Memories => {
                 self.open_memories_popup();
             }
+            SlashCommand::Restart => {
+                self.request_restart_without_confirmation();
+            }
             SlashCommand::Quit | SlashCommand::Exit => {
                 self.request_quit_without_confirmation();
             }
@@ -1128,6 +1131,7 @@ impl ChatWidget {
             | SlashCommand::Experimental
             | SlashCommand::AutoReview
             | SlashCommand::Memories
+            | SlashCommand::Restart
             | SlashCommand::Quit
             | SlashCommand::Exit
             | SlashCommand::Logout
